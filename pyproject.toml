@@ -8,16 +8,29 @@ version = "1.1.0"
 description = "Financial valuation metrics alerter for value investors"
 requires-python = ">=3.11"
 license = "MIT"
+# Dependency policy: floors declare the minimum tested version; caps guard the
+# NEXT major/significant-minor release. pandas 3.x and SQLAlchemy 2.1 are the
+# deliberate, tested major upgrades — the caps below keep everything else from
+# drifting into an untested major bump. Bump a cap consciously: read the
+# changelog, then run `make test` before committing.
 dependencies = [
-    "yfinance>=1.0",
-    "sqlalchemy>=2.0.30",
-    "alembic>=1.18",
-    "apscheduler>=3.10",
+    # yfinance: pin the tested minor line; the Yahoo API changes silently,
+    # so never let this float across a major version.
+    "yfinance>=1.8,<2",
+    # SQLAlchemy 2.1: tested upgrade from 2.0 (legacy Query API still supported).
+    # Middle digit is a "significant minor" upstream — cap it.
+    "sqlalchemy>=2.1,<2.2",
+    # Alembic >=1.20 requires SQLAlchemy >=2.0 (we are on 2.1). Cap next minor.
+    "alembic>=1.18,<1.21",
+    # APScheduler 4.0 is still alpha ("do NOT use in production") — hard cap.
+    "apscheduler>=3.10,<4",
     "httpx>=0.28",
     "python-dotenv>=1.0",
-    "streamlit>=1.50",
-    "pandas>=2.2",
-    "numpy>=2.0",
+    "streamlit>=1.50,<2",
+    # pandas 3.x: tested upgrade from 2.2. Repo only does plain DataFrame
+    # reads (.loc/.iloc/pd.notna), so 3.0's CoW/copy semantics changes are safe.
+    "pandas>=3.0,<4",
+    "numpy>=2.0,<3",
 ]
 
 [project.optional-dependencies]
