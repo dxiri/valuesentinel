@@ -1,0 +1,40 @@
+# Continuous Integration — lint, type-check, and test on every push/PR.
+#
+# Mirrors the local gates exactly (Makefile: lint, typecheck, test) so a green
+# CI run means `make lint && make typecheck && make test` would pass locally
+# with the same Python. Docker containers run Python 3.12 (see Dockerfile);
+# keep this in sync if that ever changes.
+#
+# SQLite is used for tests (no database service needed) — conftest.py points
+# DATABASE_URL at a throwaway file.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package + dev dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check src/ tests/
+
+      - name: Type check (mypy, strict)
+        run: mypy src/
+
+      - name: Tests (pytest with coverage)
+        run: pytest

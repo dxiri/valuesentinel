@@ -251,13 +251,28 @@ def _extract_ttm_from_info(info: dict[str, Any]) -> dict[str, Any] | None:
     if not info:
         return None
     now = datetime.now(timezone.utc)
+
+    # yfinance's info dict has no dollar-denominated EBIT field. It DOES have
+    # totalRevenue (dollars) and operatingMargins (a ratio, e.g. 0.25 = 25%),
+    # so derive EBIT = revenue * margin. Earlier this stored operatingMargins
+    # directly as ebit, which made EV/EBIT divide dollars by a dimensionless
+    # fraction (~100x too small) and fire bogus alerts. If either input is
+    # missing, store None — the calculator then omits EV/EBIT for the period
+    # instead of computing garbage (PRD: no silent failure).
+    revenue = info.get("totalRevenue")
+    op_margin = info.get("operatingMargins")
+    if revenue is not None and op_margin is not None:
+        ttm_ebit = float(revenue) * float(op_margin)
+    else:
+        ttm_ebit = None
+
     return {
         "period_end": now,
         "period_type": "ttm",
         "revenue": info.get("totalRevenue"),
         "net_income": info.get("netIncomeToCommon"),
         "ebitda": info.get("ebitda"),
-        "ebit": info.get("operatingMargins", None),  # not directly ebit
+        "ebit": ttm_ebit,
         "eps_trailing": info.get("trailingEps"),
         "eps_forward": info.get("forwardEps"),
         "book_value_per_share": info.get("bookValue"),
