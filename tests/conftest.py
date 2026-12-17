@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine
@@ -102,10 +102,10 @@ def aapl_fundamentals(session: Session, sample_ticker: Ticker) -> list[Fundament
     """Sample fundamental data for AAPL — 4 quarters."""
     periods = []
     dates = [
-        datetime(2025, 9, 30, tzinfo=timezone.utc),
-        datetime(2025, 6, 30, tzinfo=timezone.utc),
-        datetime(2025, 3, 31, tzinfo=timezone.utc),
-        datetime(2024, 12, 31, tzinfo=timezone.utc),
+        datetime(2025, 9, 30, tzinfo=UTC),
+        datetime(2025, 6, 30, tzinfo=UTC),
+        datetime(2025, 3, 31, tzinfo=UTC),
+        datetime(2024, 12, 31, tzinfo=UTC),
     ]
     for i, d in enumerate(dates):
         fd = FundamentalData(
@@ -133,7 +133,7 @@ def aapl_fundamentals(session: Session, sample_ticker: Ticker) -> list[Fundament
     # TTM summary
     ttm = FundamentalData(
         ticker_id=sample_ticker.id,
-        period_end=datetime(2025, 12, 1, tzinfo=timezone.utc),
+        period_end=datetime(2025, 12, 1, tzinfo=UTC),
         period_type="ttm",
         revenue=383_000_000_000,
         net_income=97_000_000_000,
@@ -160,7 +160,7 @@ def reit_fundamentals(session: Session, sample_reit: Ticker) -> list[Fundamental
     """Sample fundamental data for Realty Income."""
     fd = FundamentalData(
         ticker_id=sample_reit.id,
-        period_end=datetime(2025, 9, 30, tzinfo=timezone.utc),
+        period_end=datetime(2025, 9, 30, tzinfo=UTC),
         period_type="ttm",
         revenue=4_000_000_000,
         net_income=870_000_000,

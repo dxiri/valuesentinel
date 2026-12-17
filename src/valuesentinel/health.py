@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
@@ -30,9 +30,9 @@ class HealthHandler(BaseHTTPRequestHandler):
         try:
             with get_db() as session:
                 ticker_count = session.query(Ticker).count()
-                active_alerts = session.query(Alert).filter(
-                    Alert.status == AlertStatus.ACTIVE
-                ).count()
+                active_alerts = (
+                    session.query(Alert).filter(Alert.status == AlertStatus.ACTIVE).count()
+                )
 
                 # Most recent refresh
                 latest = (
@@ -41,13 +41,11 @@ class HealthHandler(BaseHTTPRequestHandler):
                     .order_by(Ticker.last_fundamental_refresh.desc())
                     .first()
                 )
-                last_refresh = (
-                    latest[0].isoformat() if latest and latest[0] else None
-                )
+                last_refresh = latest[0].isoformat() if latest and latest[0] else None
 
             return {
                 "status": "healthy",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "tickers": ticker_count,
                 "active_alerts": active_alerts,
                 "last_fundamental_refresh": last_refresh,
@@ -57,7 +55,7 @@ class HealthHandler(BaseHTTPRequestHandler):
             return {
                 "status": "unhealthy",
                 "error": "internal error",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             }
 
     def log_message(self, format, *args):

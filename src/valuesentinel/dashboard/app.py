@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-import sys
 import os
+import sys
 
 # Ensure src is on path when running via `streamlit run`
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
+
+import contextlib
+
 import pandas as pd
 import streamlit as st
-from datetime import datetime, timezone
 
 from valuesentinel.calculator.valuation import ValuationCalculator
 from valuesentinel.config import get_config
@@ -19,6 +21,7 @@ from valuesentinel.data.yfinance_connector import refresh_fundamentals, sync_tic
 from valuesentinel.database import get_db, init_db
 from valuesentinel.logging_config import setup_logging
 from valuesentinel.models import (
+    METRIC_DISPLAY_NAMES,
     Alert,
     AlertHistory,
     AlertPriority,
@@ -26,12 +29,11 @@ from valuesentinel.models import (
     ConditionType,
     CooldownPeriod,
     DeliveryStatus,
-    METRIC_DISPLAY_NAMES,
     MetricType,
     Ticker,
     TickerDataStatus,
 )
-from valuesentinel.scheduler.jobs import run_check_cycle, start_scheduler
+from valuesentinel.scheduler.jobs import run_check_cycle
 
 # ── Page config ──
 
@@ -108,18 +110,28 @@ if page == "Dashboard":
                         result = calc.compute_single(ticker, price, alert.metric)
                         if result and result.value is not None:
                             current_val = f"{result.value:.2f}"
-                            hist_min = f"{result.historical_min:.2f}" if result.historical_min else "—"
-                            hist_max = f"{result.historical_max:.2f}" if result.historical_max else "—"
+                            hist_min = (
+                                f"{result.historical_min:.2f}" if result.historical_min else "—"
+                            )
+                            hist_max = (
+                                f"{result.historical_max:.2f}" if result.historical_max else "—"
+                            )
                 except Exception:
                     current_val = "Error"
 
                 # Condition display
                 cond_display = alert.condition.value
                 if alert.threshold_value is not None:
-                    if alert.condition in (ConditionType.ABSOLUTE_BELOW, ConditionType.ABSOLUTE_ABOVE):
+                    if alert.condition in (
+                        ConditionType.ABSOLUTE_BELOW,
+                        ConditionType.ABSOLUTE_ABOVE,
+                    ):
                         op = "<" if alert.condition == ConditionType.ABSOLUTE_BELOW else ">"
                         cond_display = f"{op} {alert.threshold_value:.2f}"
-                    elif alert.condition in (ConditionType.PERCENTAGE_DROP, ConditionType.PERCENTAGE_RISE):
+                    elif alert.condition in (
+                        ConditionType.PERCENTAGE_DROP,
+                        ConditionType.PERCENTAGE_RISE,
+                    ):
                         sign = "-" if alert.condition == ConditionType.PERCENTAGE_DROP else "+"
                         cond_display = f"{sign}{alert.threshold_value:.1f}%"
                     else:
@@ -130,21 +142,29 @@ if page == "Dashboard":
                 priority_icon = {"critical": "🔴", "normal": "🟡", "informational": "🔵"}.get(
                     alert.priority.value, ""
                 )
-                status_icon = "🔴 Triggered" if alert.status == AlertStatus.TRIGGERED else "🟢 Active"
-                timeframe = f"{ticker.history_years_available:.1f}y" if ticker.history_years_available else "—"
+                status_icon = (
+                    "🔴 Triggered" if alert.status == AlertStatus.TRIGGERED else "🟢 Active"
+                )
+                timeframe = (
+                    f"{ticker.history_years_available:.1f}y"
+                    if ticker.history_years_available
+                    else "—"
+                )
 
-                rows.append({
-                    "ID": alert.id,
-                    "Ticker": ticker.symbol,
-                    "Metric": metric_name,
-                    "Condition": cond_display,
-                    "Current": current_val,
-                    "Min": hist_min,
-                    "Max": hist_max,
-                    "Timeframe": timeframe,
-                    "Priority": priority_icon,
-                    "Status": status_icon,
-                })
+                rows.append(
+                    {
+                        "ID": alert.id,
+                        "Ticker": ticker.symbol,
+                        "Metric": metric_name,
+                        "Condition": cond_display,
+                        "Current": current_val,
+                        "Min": hist_min,
+                        "Max": hist_max,
+                        "Timeframe": timeframe,
+                        "Priority": priority_icon,
+                        "Status": status_icon,
+                    }
+                )
 
             df = pd.DataFrame(rows)
             st.dataframe(df, width="stretch", hide_index=True)
@@ -190,7 +210,9 @@ if page == "Dashboard":
             # ── Edit Alert ──
             st.subheader("Edit Alert")
             with get_db() as session:
-                edit_id = st.number_input("Alert ID to edit", min_value=1, step=1, value=1, key="edit_id")
+                edit_id = st.number_input(
+                    "Alert ID to edit", min_value=1, step=1, value=1, key="edit_id"
+                )
                 edit_alert = session.get(Alert, int(edit_id))
 
                 if edit_alert is None:
@@ -200,7 +222,10 @@ if page == "Dashboard":
                     st.caption(
                         f"**{edit_ticker.symbol if edit_ticker else '?'}** · "
                         f"{METRIC_DISPLAY_NAMES.get(edit_alert.metric, edit_alert.metric.value)} · "
-                        f"Created {edit_alert.created_at.strftime('%Y-%m-%d') if edit_alert.created_at else '—'}"
+                        "Created "
+                        f"{edit_alert.created_at.strftime('%Y-%m-%d')}"
+                        if edit_alert.created_at
+                        else "—"
                     )
 
                     ecol1, ecol2 = st.columns(2)
@@ -228,9 +253,12 @@ if page == "Dashboard":
                             ConditionType.PERCENTAGE_RISE,
                         )
                         if needs_threshold:
-                            th_label = "%" if new_condition in (
-                                ConditionType.PERCENTAGE_DROP, ConditionType.PERCENTAGE_RISE
-                            ) else "Value"
+                            th_label = (
+                                "%"
+                                if new_condition
+                                in (ConditionType.PERCENTAGE_DROP, ConditionType.PERCENTAGE_RISE)
+                                else "Value"
+                            )
                             new_threshold = st.number_input(
                                 f"Threshold ({th_label})",
                                 value=float(edit_alert.threshold_value or 0),
@@ -262,10 +290,18 @@ if page == "Dashboard":
                         )
 
                         st.markdown("**Notification Channels**")
-                        new_telegram = st.checkbox("Telegram", value=edit_alert.notify_telegram, key="edit_tg")
-                        new_discord = st.checkbox("Discord", value=edit_alert.notify_discord, key="edit_dc")
-                        new_email = st.checkbox("Email", value=edit_alert.notify_email, key="edit_em")
-                        new_pushover = st.checkbox("Pushover", value=edit_alert.notify_pushover, key="edit_po")
+                        new_telegram = st.checkbox(
+                            "Telegram", value=edit_alert.notify_telegram, key="edit_tg"
+                        )
+                        new_discord = st.checkbox(
+                            "Discord", value=edit_alert.notify_discord, key="edit_dc"
+                        )
+                        new_email = st.checkbox(
+                            "Email", value=edit_alert.notify_email, key="edit_em"
+                        )
+                        new_pushover = st.checkbox(
+                            "Pushover", value=edit_alert.notify_pushover, key="edit_po"
+                        )
 
                     if st.button("💾 Save Changes", type="primary"):
                         edit_alert.condition = new_condition
@@ -278,13 +314,18 @@ if page == "Dashboard":
                         edit_alert.notify_pushover = new_pushover
 
                         # Recalculate baseline if switching to a percentage condition
-                        if new_condition in (ConditionType.PERCENTAGE_DROP, ConditionType.PERCENTAGE_RISE):
+                        if new_condition in (
+                            ConditionType.PERCENTAGE_DROP,
+                            ConditionType.PERCENTAGE_RISE,
+                        ):
                             if edit_ticker:
                                 try:
                                     price = price_provider.get_price(edit_ticker.symbol)
                                     if price:
                                         calc = ValuationCalculator(session)
-                                        result = calc.compute_single(edit_ticker, price, edit_alert.metric)
+                                        result = calc.compute_single(
+                                            edit_ticker, price, edit_alert.metric
+                                        )
                                         if result and result.value is not None:
                                             edit_alert.baseline_value = result.value
                                 except Exception:
@@ -352,7 +393,12 @@ elif page == "Create Alert":
                     ConditionType.PERCENTAGE_DROP,
                     ConditionType.PERCENTAGE_RISE,
                 ):
-                    label = "%" if condition in (ConditionType.PERCENTAGE_DROP, ConditionType.PERCENTAGE_RISE) else "Value"
+                    label = (
+                        "%"
+                        if condition
+                        in (ConditionType.PERCENTAGE_DROP, ConditionType.PERCENTAGE_RISE)
+                        else "Value"
+                    )
                     threshold = st.number_input(f"Threshold ({label})", value=0.0, format="%.2f")
 
                 priority = st.selectbox(
@@ -420,10 +466,7 @@ elif page == "Alert History":
 
     with get_db() as session:
         histories = (
-            session.query(AlertHistory)
-            .order_by(AlertHistory.triggered_at.desc())
-            .limit(200)
-            .all()
+            session.query(AlertHistory).order_by(AlertHistory.triggered_at.desc()).limit(200).all()
         )
 
         if not histories:
@@ -437,14 +480,18 @@ elif page == "Alert History":
                     ticker = session.get(Ticker, alert.ticker_id)
                     ticker_symbol = ticker.symbol if ticker else "?"
 
-                rows.append({
-                    "Time": h.triggered_at.strftime("%Y-%m-%d %H:%M UTC") if h.triggered_at else "",
-                    "Ticker": ticker_symbol,
-                    "Value": f"{h.metric_value:.2f}" if h.metric_value else "",
-                    "Message": h.message[:120] if h.message else "",
-                    "Delivery": h.delivery_status.value if h.delivery_status else "",
-                    "Channels": h.delivery_channels or "",
-                })
+                rows.append(
+                    {
+                        "Time": h.triggered_at.strftime("%Y-%m-%d %H:%M UTC")
+                        if h.triggered_at
+                        else "",
+                        "Ticker": ticker_symbol,
+                        "Value": f"{h.metric_value:.2f}" if h.metric_value else "",
+                        "Message": h.message[:120] if h.message else "",
+                        "Delivery": h.delivery_status.value if h.delivery_status else "",
+                        "Channels": h.delivery_channels or "",
+                    }
+                )
 
             df = pd.DataFrame(rows)
 
@@ -474,10 +521,14 @@ elif page == "Manage Tickers":
     # Add ticker
     st.subheader("Add Ticker")
     col1, col2 = st.columns([3, 1])
-    new_symbol = col1.text_input(
-        "Ticker symbol",
-        placeholder="e.g., AAPL, SHEL.L, 7203.T",
-    ).strip().upper()
+    new_symbol = (
+        col1.text_input(
+            "Ticker symbol",
+            placeholder="e.g., AAPL, SHEL.L, 7203.T",
+        )
+        .strip()
+        .upper()
+    )
 
     if col2.button("Add", type="primary") and new_symbol:
         with get_db() as session:
@@ -510,27 +561,33 @@ elif page == "Manage Tickers":
                     TickerDataStatus.UNAVAILABLE: "🔴",
                 }.get(t.data_status, "")
 
-                rows.append({
-                    "Symbol": t.symbol,
-                    "Name": t.name or "",
-                    "Exchange": t.exchange or "",
-                    "Currency": t.currency or "",
-                    "REIT": "✓" if t.is_reit else "",
-                    "History": f"{t.history_years_available:.1f}y" if t.history_years_available else "—",
-                    "Last Refresh": (
-                        t.last_fundamental_refresh.strftime("%Y-%m-%d %H:%M")
-                        if t.last_fundamental_refresh
-                        else "Never"
-                    ),
-                    "Status": status_icon,
-                })
+                rows.append(
+                    {
+                        "Symbol": t.symbol,
+                        "Name": t.name or "",
+                        "Exchange": t.exchange or "",
+                        "Currency": t.currency or "",
+                        "REIT": "✓" if t.is_reit else "",
+                        "History": f"{t.history_years_available:.1f}y"
+                        if t.history_years_available
+                        else "—",
+                        "Last Refresh": (
+                            t.last_fundamental_refresh.strftime("%Y-%m-%d %H:%M")
+                            if t.last_fundamental_refresh
+                            else "Never"
+                        ),
+                        "Status": status_icon,
+                    }
+                )
 
             df = pd.DataFrame(rows)
             st.dataframe(df, width="stretch", hide_index=True)
 
             # Refresh controls
             col1, col2 = st.columns(2)
-            refresh_symbol = col1.text_input("Refresh specific ticker", placeholder="AAPL").strip().upper()
+            refresh_symbol = (
+                col1.text_input("Refresh specific ticker", placeholder="AAPL").strip().upper()
+            )
 
             if col1.button("🔄 Refresh"):
                 with get_db() as session:
@@ -549,10 +606,8 @@ elif page == "Manage Tickers":
                     tickers = session.query(Ticker).all()
                     with st.spinner("Refreshing all tickers..."):
                         for t in tickers:
-                            try:
+                            with contextlib.suppress(Exception):
                                 refresh_fundamentals(session, t)
-                            except Exception:
-                                pass
                         session.commit()
                     st.success(f"Refreshed {len(tickers)} tickers")
                     st.rerun()
@@ -571,7 +626,9 @@ elif page == "Manage Tickers":
             alert_count = 0
             if delete_symbol:
                 with get_db() as count_session:
-                    target = count_session.query(Ticker).filter(Ticker.symbol == delete_symbol).first()
+                    target = (
+                        count_session.query(Ticker).filter(Ticker.symbol == delete_symbol).first()
+                    )
                     if target:
                         alert_count = len(target.alerts)
 
@@ -582,7 +639,8 @@ elif page == "Manage Tickers":
                 )
             else:
                 st.caption(
-                    f"Removing **{delete_symbol}** will delete all cached fundamental data for this ticker."
+                    f"Removing **{delete_symbol}** will delete all cached "
+                    "fundamental data for this ticker."
                 )
 
             confirm_delete = st.checkbox(
@@ -612,15 +670,17 @@ elif page == "Settings":
     cfg = get_config()
 
     st.subheader("Current Configuration")
-    st.json({
-        "database": "connected" if cfg.db.url else "not configured",
-        "check_interval_minutes": cfg.scheduler.check_interval_minutes,
-        "telegram_configured": cfg.telegram.enabled,
-        "discord_configured": cfg.discord.enabled,
-        "email_configured": cfg.email.enabled,
-        "pushover_configured": cfg.pushover.enabled if hasattr(cfg, 'pushover') else False,
-        "log_level": cfg.logging.level,
-    })
+    st.json(
+        {
+            "database": "connected" if cfg.db.url else "not configured",
+            "check_interval_minutes": cfg.scheduler.check_interval_minutes,
+            "telegram_configured": cfg.telegram.enabled,
+            "discord_configured": cfg.discord.enabled,
+            "email_configured": cfg.email.enabled,
+            "pushover_configured": cfg.pushover.enabled if hasattr(cfg, "pushover") else False,
+            "log_level": cfg.logging.level,
+        }
+    )
 
     st.info(
         "Configuration is managed via environment variables or `.env` file. "
@@ -635,11 +695,15 @@ elif page == "Settings":
         active_count = session.query(Alert).filter(Alert.status == AlertStatus.ACTIVE).count()
         history_count = session.query(AlertHistory).count()
 
-    st.json({
-        "tickers": ticker_count,
-        "total_alerts": alert_count,
-        "active_alerts": active_count,
-        "history_entries": history_count,
-        "pricing_mode": "IBKR (realtime)" if price_provider.is_realtime() else "yfinance (delayed)",
-        "status": "healthy",
-    })
+    st.json(
+        {
+            "tickers": ticker_count,
+            "total_alerts": alert_count,
+            "active_alerts": active_count,
+            "history_entries": history_count,
+            "pricing_mode": "IBKR (realtime)"
+            if price_provider.is_realtime()
+            else "yfinance (delayed)",
+            "status": "healthy",
+        }
+    )

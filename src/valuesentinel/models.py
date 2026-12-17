@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import enum
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     Boolean,
@@ -28,7 +27,7 @@ class Base(DeclarativeBase):
 # ── Enums ──────────────────────────────────────────────
 
 
-class MetricType(str, enum.Enum):
+class MetricType(enum.StrEnum):
     PE_TRAILING = "pe_trailing"
     PE_FORWARD = "pe_forward"
     EV_EBITDA = "ev_ebitda"
@@ -53,7 +52,7 @@ METRIC_DISPLAY_NAMES: dict[MetricType, str] = {
 }
 
 
-class ConditionType(str, enum.Enum):
+class ConditionType(enum.StrEnum):
     ABSOLUTE_BELOW = "absolute_below"  # metric < X
     ABSOLUTE_ABOVE = "absolute_above"  # metric > X
     PERCENTAGE_DROP = "percentage_drop"  # metric drops Z% from baseline
@@ -62,7 +61,7 @@ class ConditionType(str, enum.Enum):
     HISTORICAL_HIGH = "historical_high"  # rolling window high
 
 
-class AlertStatus(str, enum.Enum):
+class AlertStatus(enum.StrEnum):
     ACTIVE = "active"
     TRIGGERED = "triggered"
     PAUSED = "paused"
@@ -70,13 +69,13 @@ class AlertStatus(str, enum.Enum):
     ACKNOWLEDGED = "acknowledged"
 
 
-class AlertPriority(str, enum.Enum):
+class AlertPriority(enum.StrEnum):
     CRITICAL = "critical"
     NORMAL = "normal"
     INFORMATIONAL = "informational"
 
 
-class CooldownPeriod(str, enum.Enum):
+class CooldownPeriod(enum.StrEnum):
     ONE_HOUR = "1h"
     SIX_HOURS = "6h"
     TWELVE_HOURS = "12h"
@@ -95,13 +94,13 @@ COOLDOWN_SECONDS: dict[CooldownPeriod, int] = {
 }
 
 
-class DeliveryStatus(str, enum.Enum):
+class DeliveryStatus(enum.StrEnum):
     PENDING = "pending"
     DELIVERED = "delivered"
     FAILED = "failed"
 
 
-class TickerDataStatus(str, enum.Enum):
+class TickerDataStatus(enum.StrEnum):
     OK = "ok"
     DEGRADED = "degraded"
     UNAVAILABLE = "unavailable"
@@ -111,7 +110,7 @@ class TickerDataStatus(str, enum.Enum):
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Ticker(Base):
@@ -126,15 +125,15 @@ class Ticker(Base):
     currency = Column(String(10), nullable=True)
     sector = Column(String(100), nullable=True)
     is_reit = Column(Boolean, default=False)
-    data_status = Column(
-        Enum(TickerDataStatus), default=TickerDataStatus.OK, nullable=False
-    )
+    data_status = Column(Enum(TickerDataStatus), default=TickerDataStatus.OK, nullable=False)
     last_fundamental_refresh = Column(DateTime(timezone=True), nullable=True)
     history_years_available = Column(Float, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
-    fundamentals = relationship("FundamentalData", back_populates="ticker", cascade="all, delete-orphan")
+    fundamentals = relationship(
+        "FundamentalData", back_populates="ticker", cascade="all, delete-orphan"
+    )
     alerts = relationship("Alert", back_populates="ticker", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
@@ -204,7 +203,9 @@ class Alert(Base):
     threshold_value = Column(Float, nullable=True)  # for absolute / percentage
     baseline_value = Column(Float, nullable=True)  # value at alert creation (for % change)
     priority = Column(Enum(AlertPriority), default=AlertPriority.NORMAL, nullable=False)
-    cooldown = Column(Enum(CooldownPeriod), default=CooldownPeriod.TWENTY_FOUR_HOURS, nullable=False)
+    cooldown = Column(
+        Enum(CooldownPeriod), default=CooldownPeriod.TWENTY_FOUR_HOURS, nullable=False
+    )
     status = Column(Enum(AlertStatus), default=AlertStatus.ACTIVE, nullable=False)
 
     # Notification channels
@@ -225,7 +226,10 @@ class Alert(Base):
     history = relationship("AlertHistory", back_populates="alert", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
-        return f"<Alert {self.id} ticker_id={self.ticker_id} {self.metric.value} {self.condition.value}>"
+        return (
+            f"<Alert {self.id} ticker_id={self.ticker_id} "
+            f"{self.metric.value} {self.condition.value}>"
+        )
 
 
 class AlertHistory(Base):

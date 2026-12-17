@@ -70,7 +70,7 @@ def main() -> None:
     elif args.command == "run":
         init_db()
         logger.info("Starting ValueSentinel scheduler...")
-        scheduler = start_scheduler()
+        start_scheduler()
 
         # Run one cycle immediately
         run_check_cycle()
@@ -151,7 +151,10 @@ def _refresh(symbol: str | None) -> None:
         if symbol:
             ticker = session.query(Ticker).filter(Ticker.symbol == symbol).first()
             if not ticker:
-                print(f"Ticker {symbol} not found. Add it first with: valuesentinel add-ticker {symbol}")
+                print(
+                    f"Ticker {symbol} not found. "
+                    f"Add it first with: valuesentinel add-ticker {symbol}"
+                )
                 return
             count = refresh_fundamentals(session, ticker)
             session.commit()

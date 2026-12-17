@@ -26,12 +26,16 @@ def _env_int(key: str, default: int = 0) -> int:
 
 @dataclass(frozen=True)
 class DatabaseConfig:
-    url: str = field(default_factory=lambda: _env("DATABASE_URL", "sqlite:///data/valuesentinel.db"))
+    url: str = field(
+        default_factory=lambda: _env("DATABASE_URL", "sqlite:///data/valuesentinel.db")
+    )
 
 
 @dataclass(frozen=True)
 class SchedulerConfig:
-    check_interval_minutes: int = field(default_factory=lambda: _env_int("CHECK_INTERVAL_MINUTES", 15))
+    check_interval_minutes: int = field(
+        default_factory=lambda: _env_int("CHECK_INTERVAL_MINUTES", 15)
+    )
 
 
 @dataclass(frozen=True)

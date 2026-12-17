@@ -47,13 +47,15 @@ class DiscordDispatcher(NotificationDispatcher):
                     retry_after = resp.json().get("retry_after", 60)
                     logger.warning("Discord rate limit, retry after %ds", retry_after)
                     import time
+
                     time.sleep(retry_after)
                 else:
                     logger.error("Discord API error %d: %s", resp.status_code, resp.text)
             except httpx.HTTPError as e:
-                backoff = 5 * (3 ** attempt)
+                backoff = 5 * (3**attempt)
                 logger.error("Discord send failed (attempt %d): %s", attempt + 1, e)
                 import time
+
                 time.sleep(backoff)
 
         return False
@@ -62,7 +64,7 @@ class DiscordDispatcher(NotificationDispatcher):
         description = history.message
         if history.historical_min is not None:
             description += (
-                f"\n📊 Historical range: {history.historical_min:.2f} – "
+                f"\n📊 Historical range: {history.historical_min:.2f} - "
                 f"{history.historical_max:.2f}"
             )
 

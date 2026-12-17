@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
@@ -31,11 +31,11 @@ def _check_rate_limit() -> None:
         _daily_reset = now
     if _daily_request_count >= YFINANCE_DAILY_LIMIT:
         logger.warning("yfinance daily rate limit reached (%d). Skipping.", YFINANCE_DAILY_LIMIT)
-        raise RateLimitExceeded(f"yfinance daily limit of {YFINANCE_DAILY_LIMIT} reached")
+        raise RateLimitExceededError(f"yfinance daily limit of {YFINANCE_DAILY_LIMIT} reached")
     _daily_request_count += 1
 
 
-class RateLimitExceeded(Exception):
+class RateLimitExceededError(Exception):
     pass
 
 
@@ -120,15 +120,11 @@ def fetch_fundamentals(symbol: str) -> dict[str, Any]:
 
         # Process quarterly data
         if inc_q is not None and not inc_q.empty:
-            result["periods"].extend(
-                _extract_periods(inc_q, bs_q, cf_q, "quarterly", info)
-            )
+            result["periods"].extend(_extract_periods(inc_q, bs_q, cf_q, "quarterly", info))
 
         # Process annual data
         if inc_a is not None and not inc_a.empty:
-            result["periods"].extend(
-                _extract_periods(inc_a, bs_a, cf_a, "annual", info)
-            )
+            result["periods"].extend(_extract_periods(inc_a, bs_a, cf_a, "annual", info))
 
         # TTM (trailing twelve months) from info
         ttm = _extract_ttm_from_info(info)
@@ -171,7 +167,7 @@ def _extract_periods(
     for col in income.columns:
         period_end = col
         if isinstance(period_end, pd.Timestamp):
-            period_end = period_end.to_pydatetime().replace(tzinfo=timezone.utc)
+            period_end = period_end.to_pydatetime().replace(tzinfo=UTC)
 
         # Income statement fields
         revenue = _safe_get(income, "Total Revenue", col)
@@ -182,9 +178,8 @@ def _extract_periods(
 
         # Balance sheet fields
         total_debt = _safe_get(balance, "Total Debt", col)
-        cash = (
-            _safe_get(balance, "Cash And Cash Equivalents", col)
-            or _safe_get(balance, "Cash Cash Equivalents And Short Term Investments", col)
+        cash = _safe_get(balance, "Cash And Cash Equivalents", col) or _safe_get(
+            balance, "Cash Cash Equivalents And Short Term Investments", col
         )
         preferred = _safe_get(balance, "Preferred Stock", col)
         minority = _safe_get(balance, "Minority Interest", col)
@@ -220,28 +215,30 @@ def _extract_periods(
             if capex is not None:
                 affo = ffo - abs(capex)
 
-        periods.append({
-            "period_end": period_end,
-            "period_type": period_type,
-            "revenue": revenue,
-            "net_income": net_income,
-            "ebitda": ebitda,
-            "ebit": ebit,
-            "eps_trailing": eps_trailing,
-            "book_value_per_share": book_value_ps,
-            "revenue_per_share": revenue_ps,
-            "total_debt": total_debt,
-            "cash_and_equivalents": cash,
-            "preferred_equity": preferred,
-            "minority_interest": minority,
-            "shares_outstanding": shares,
-            "free_cash_flow": fcf,
-            "ffo": ffo,
-            "affo": affo,
-            "depreciation_amortization": da,
-            "gains_on_asset_sales": _safe_get(income, "Gain On Sale Of Security", col),
-            "recurring_capex": abs(capex) if capex is not None else None,
-        })
+        periods.append(
+            {
+                "period_end": period_end,
+                "period_type": period_type,
+                "revenue": revenue,
+                "net_income": net_income,
+                "ebitda": ebitda,
+                "ebit": ebit,
+                "eps_trailing": eps_trailing,
+                "book_value_per_share": book_value_ps,
+                "revenue_per_share": revenue_ps,
+                "total_debt": total_debt,
+                "cash_and_equivalents": cash,
+                "preferred_equity": preferred,
+                "minority_interest": minority,
+                "shares_outstanding": shares,
+                "free_cash_flow": fcf,
+                "ffo": ffo,
+                "affo": affo,
+                "depreciation_amortization": da,
+                "gains_on_asset_sales": _safe_get(income, "Gain On Sale Of Security", col),
+                "recurring_capex": abs(capex) if capex is not None else None,
+            }
+        )
 
     return periods
 
@@ -250,7 +247,7 @@ def _extract_ttm_from_info(info: dict[str, Any]) -> dict[str, Any] | None:
     """Build a TTM (trailing twelve months) data point from yfinance info dict."""
     if not info:
         return None
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # yfinance's info dict has no dollar-denominated EBIT field. It DOES have
     # totalRevenue (dollars) and operatingMargins (a ratio, e.g. 0.25 = 25%),
@@ -345,23 +342,37 @@ def refresh_fundamentals(session: Session, ticker: Ticker) -> int:
 
         # Map all fields
         for field in [
-            "period_type", "revenue", "net_income", "ebitda", "ebit",
-            "eps_trailing", "eps_forward", "book_value_per_share",
-            "revenue_per_share", "total_debt", "cash_and_equivalents",
-            "preferred_equity", "minority_interest", "shares_outstanding",
-            "free_cash_flow", "ffo", "affo", "depreciation_amortization",
-            "gains_on_asset_sales", "recurring_capex",
+            "period_type",
+            "revenue",
+            "net_income",
+            "ebitda",
+            "ebit",
+            "eps_trailing",
+            "eps_forward",
+            "book_value_per_share",
+            "revenue_per_share",
+            "total_debt",
+            "cash_and_equivalents",
+            "preferred_equity",
+            "minority_interest",
+            "shares_outstanding",
+            "free_cash_flow",
+            "ffo",
+            "affo",
+            "depreciation_amortization",
+            "gains_on_asset_sales",
+            "recurring_capex",
         ]:
             val = period.get(field)
             if val is not None:
                 setattr(fd, field, val)
 
-        fd.fetched_at = datetime.now(timezone.utc)
+        fd.fetched_at = datetime.now(UTC)
         if existing is None:
             session.add(fd)
         saved += 1
 
-    ticker.last_fundamental_refresh = datetime.now(timezone.utc)
+    ticker.last_fundamental_refresh = datetime.now(UTC)
 
     # Compute history_years_available
     oldest = (
@@ -371,7 +382,7 @@ def refresh_fundamentals(session: Session, ticker: Ticker) -> int:
         .first()
     )
     if oldest and oldest[0]:
-        delta = datetime.now(timezone.utc) - oldest[0].replace(tzinfo=timezone.utc)
+        delta = datetime.now(UTC) - oldest[0].replace(tzinfo=UTC)
         ticker.history_years_available = round(delta.days / 365.25, 1)
 
     ticker.data_status = TickerDataStatus.OK

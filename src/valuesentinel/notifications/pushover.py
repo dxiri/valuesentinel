@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import httpx
 
 from valuesentinel.config import get_config
@@ -18,10 +20,10 @@ class PushoverDispatcher(NotificationDispatcher):
     API_URL = "https://api.pushover.net/1/messages.json"
 
     # Map alert priority labels to Pushover priority levels
-    _PRIORITY_MAP = {
-        "critical": 1,      # high priority (bypass quiet hours)
-        "normal": 0,        # normal priority
-        "informational": -1, # low priority (no sound/vibration)
+    _PRIORITY_MAP: ClassVar[dict[str, int]] = {
+        "critical": 1,  # high priority (bypass quiet hours)
+        "normal": 0,  # normal priority
+        "informational": -1,  # low priority (no sound/vibration)
     }
 
     def __init__(self) -> None:
@@ -45,7 +47,6 @@ class PushoverDispatcher(NotificationDispatcher):
 
         # Determine Pushover priority from the alert
         priority = 0
-        from valuesentinel.models import Alert
         # We don't have a session here, so just use default priority
         # The priority mapping is applied if we can infer from the message
 
@@ -73,13 +74,15 @@ class PushoverDispatcher(NotificationDispatcher):
                 elif resp.status_code == 429:
                     logger.warning("Pushover rate limit hit, retrying...")
                     import time
-                    time.sleep(5 * (2 ** attempt))
+
+                    time.sleep(5 * (2**attempt))
                 else:
                     logger.error("Pushover HTTP error %d: %s", resp.status_code, resp.text)
             except httpx.HTTPError as e:
-                backoff = 5 * (3 ** attempt)
+                backoff = 5 * (3**attempt)
                 logger.error("Pushover send failed (attempt %d): %s", attempt + 1, e)
                 import time
+
                 time.sleep(backoff)
 
         return False
@@ -90,6 +93,6 @@ class PushoverDispatcher(NotificationDispatcher):
         lines = [history.message]
         if history.historical_min is not None:
             lines.append(
-                f"📊 Historical range: {history.historical_min:.2f} – {history.historical_max:.2f}"
+                f"📊 Historical range: {history.historical_min:.2f} - {history.historical_max:.2f}"
             )
         return title, "\n".join(lines)

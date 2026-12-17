@@ -25,5 +25,4 @@ class NotificationDispatcher(ABC):
 
     @property
     @abstractmethod
-    def channel_name(self) -> str:
-        ...
+    def channel_name(self) -> str: ...

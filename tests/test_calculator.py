@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
+from datetime import UTC
 
-from valuesentinel.calculator.valuation import ValuationCalculator, MetricResult
-from valuesentinel.models import MetricType, Ticker, FundamentalData
+from valuesentinel.calculator.valuation import ValuationCalculator
+from valuesentinel.models import FundamentalData, MetricType
 
 
 class TestValuationCalculator:
@@ -127,11 +127,11 @@ class TestValuationCalculator:
 
     def test_international_ticker_currency(self, session, sample_intl_ticker):
         """Non-US ticker should return metrics in its local currency."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         fd = FundamentalData(
             ticker_id=sample_intl_ticker.id,
-            period_end=datetime(2025, 9, 30, tzinfo=timezone.utc),
+            period_end=datetime(2025, 9, 30, tzinfo=UTC),
             period_type="ttm",
             eps_trailing=2.50,
             book_value_per_share=15.0,

@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from valuesentinel.models import AlertHistory, DeliveryStatus
-from valuesentinel.notifications.telegram import TelegramDispatcher
 from valuesentinel.notifications.discord import DiscordDispatcher
 from valuesentinel.notifications.email_notifier import EmailDispatcher
 from valuesentinel.notifications.pushover import PushoverDispatcher
-from valuesentinel.notifications.manager import NotificationManager
+from valuesentinel.notifications.telegram import TelegramDispatcher
 
 
 def _make_history() -> AlertHistory:
@@ -20,13 +17,16 @@ def _make_history() -> AlertHistory:
     return AlertHistory(
         id=1,
         alert_id=1,
-        triggered_at=datetime.now(timezone.utc),
+        triggered_at=datetime.now(UTC),
         metric_value=23.36,
         threshold_value=25.0,
         historical_min=20.0,
         historical_max=45.0,
         timeframe_years=10.0,
-        message="AAPL P/E (Trailing) = 23.36 (below threshold 25.00)\nCalculated against 10.0 years of data. Currency: USD.",
+        message=(
+            "AAPL P/E (Trailing) = 23.36 (below threshold 25.00)\n"
+            "Calculated against 10.0 years of data. Currency: USD."
+        ),
         delivery_status=DeliveryStatus.PENDING,
         delivery_channels="telegram,discord",
     )
@@ -81,14 +81,17 @@ class TestEmailDispatcher:
         dispatcher = EmailDispatcher()
         assert not dispatcher.is_configured()
 
-    @patch.dict("os.environ", {
-        "SMTP_HOST": "smtp.example.com",
-        "SMTP_PORT": "587",
-        "SMTP_USERNAME": "user",
-        "SMTP_PASSWORD": "pass",
-        "SMTP_FROM_ADDRESS": "from@example.com",
-        "SMTP_TO_ADDRESS": "to@example.com",
-    })
+    @patch.dict(
+        "os.environ",
+        {
+            "SMTP_HOST": "smtp.example.com",
+            "SMTP_PORT": "587",
+            "SMTP_USERNAME": "user",
+            "SMTP_PASSWORD": "pass",
+            "SMTP_FROM_ADDRESS": "from@example.com",
+            "SMTP_TO_ADDRESS": "to@example.com",
+        },
+    )
     def test_configured(self):
         dispatcher = EmailDispatcher()
         assert dispatcher.is_configured()
@@ -101,14 +104,18 @@ class TestPushoverDispatcher:
         dispatcher = PushoverDispatcher()
         assert not dispatcher.is_configured()
 
-    @patch.dict("os.environ", {"PUSHOVER_USER_KEY": "uFakeKey123", "PUSHOVER_API_TOKEN": "aFakeToken456"})
+    @patch.dict(
+        "os.environ", {"PUSHOVER_USER_KEY": "uFakeKey123", "PUSHOVER_API_TOKEN": "aFakeToken456"}
+    )
     def test_configured(self):
         dispatcher = PushoverDispatcher()
         assert dispatcher.is_configured()
         assert dispatcher.channel_name == "pushover"
 
     @patch("valuesentinel.notifications.pushover.httpx.post")
-    @patch.dict("os.environ", {"PUSHOVER_USER_KEY": "uFakeKey123", "PUSHOVER_API_TOKEN": "aFakeToken456"})
+    @patch.dict(
+        "os.environ", {"PUSHOVER_USER_KEY": "uFakeKey123", "PUSHOVER_API_TOKEN": "aFakeToken456"}
+    )
     def test_send_success(self, mock_post):
         mock_resp = MagicMock()
         mock_resp.status_code = 200

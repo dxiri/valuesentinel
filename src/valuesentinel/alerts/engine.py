@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -10,15 +10,13 @@ from valuesentinel.calculator.valuation import MetricResult, ValuationCalculator
 from valuesentinel.data.price_provider import PriceProviderFactory
 from valuesentinel.logging_config import get_logger
 from valuesentinel.models import (
+    COOLDOWN_SECONDS,
+    METRIC_DISPLAY_NAMES,
     Alert,
     AlertHistory,
-    AlertPriority,
     AlertStatus,
     ConditionType,
-    CooldownPeriod,
-    COOLDOWN_SECONDS,
     DeliveryStatus,
-    METRIC_DISPLAY_NAMES,
     Ticker,
     TickerDataStatus,
 )
@@ -39,11 +37,7 @@ class AlertEngine:
 
         Returns a list of newly triggered AlertHistory records.
         """
-        active_alerts = (
-            self.session.query(Alert)
-            .filter(Alert.status == AlertStatus.ACTIVE)
-            .all()
-        )
+        active_alerts = self.session.query(Alert).filter(Alert.status == AlertStatus.ACTIVE).all()
 
         if not active_alerts:
             logger.debug("No active alerts to check")
@@ -100,22 +94,28 @@ class AlertEngine:
         ticker = alert.ticker
 
         if alert.condition == ConditionType.ABSOLUTE_BELOW:
-            if result.value is not None and alert.threshold_value is not None:
-                if result.value < alert.threshold_value:
-                    condition_met = True
-                    message_parts.append(
-                        f"{ticker.symbol} {metric_name} = {result.value:.2f} "
-                        f"(below threshold {alert.threshold_value:.2f})"
-                    )
+            if (
+                result.value is not None
+                and alert.threshold_value is not None
+                and result.value < alert.threshold_value
+            ):
+                condition_met = True
+                message_parts.append(
+                    f"{ticker.symbol} {metric_name} = {result.value:.2f} "
+                    f"(below threshold {alert.threshold_value:.2f})"
+                )
 
         elif alert.condition == ConditionType.ABSOLUTE_ABOVE:
-            if result.value is not None and alert.threshold_value is not None:
-                if result.value > alert.threshold_value:
-                    condition_met = True
-                    message_parts.append(
-                        f"{ticker.symbol} {metric_name} = {result.value:.2f} "
-                        f"(above threshold {alert.threshold_value:.2f})"
-                    )
+            if (
+                result.value is not None
+                and alert.threshold_value is not None
+                and result.value > alert.threshold_value
+            ):
+                condition_met = True
+                message_parts.append(
+                    f"{ticker.symbol} {metric_name} = {result.value:.2f} "
+                    f"(above threshold {alert.threshold_value:.2f})"
+                )
 
         elif alert.condition == ConditionType.PERCENTAGE_DROP:
             if (
@@ -148,35 +148,39 @@ class AlertEngine:
                     )
 
         elif alert.condition == ConditionType.HISTORICAL_LOW:
-            if result.value is not None and result.historical_min is not None:
-                if result.value <= result.historical_min:
-                    # Rolling window: re-trigger on each new low
-                    is_new_extreme = (
-                        alert.last_triggered_value is None
-                        or result.value < alert.last_triggered_value
+            if (
+                result.value is not None
+                and result.historical_min is not None
+                and result.value <= result.historical_min
+            ):
+                # Rolling window: re-trigger on each new low
+                is_new_extreme = (
+                    alert.last_triggered_value is None or result.value < alert.last_triggered_value
+                )
+                if is_new_extreme or alert.last_triggered_at is None:
+                    condition_met = True
+                    message_parts.append(
+                        f"🔻 {ticker.symbol} {metric_name} = {result.value:.2f} — "
+                        f"NEW {result.timeframe_years:.1f}-YEAR LOW "
+                        f"(prev low: {result.historical_min:.2f})"
                     )
-                    if is_new_extreme or alert.last_triggered_at is None:
-                        condition_met = True
-                        message_parts.append(
-                            f"🔻 {ticker.symbol} {metric_name} = {result.value:.2f} — "
-                            f"NEW {result.timeframe_years:.1f}-YEAR LOW "
-                            f"(prev low: {result.historical_min:.2f})"
-                        )
 
-        elif alert.condition == ConditionType.HISTORICAL_HIGH:
-            if result.value is not None and result.historical_max is not None:
-                if result.value >= result.historical_max:
-                    is_new_extreme = (
-                        alert.last_triggered_value is None
-                        or result.value > alert.last_triggered_value
-                    )
-                    if is_new_extreme or alert.last_triggered_at is None:
-                        condition_met = True
-                        message_parts.append(
-                            f"🔺 {ticker.symbol} {metric_name} = {result.value:.2f} — "
-                            f"NEW {result.timeframe_years:.1f}-YEAR HIGH "
-                            f"(prev high: {result.historical_max:.2f})"
-                        )
+        elif alert.condition == ConditionType.HISTORICAL_HIGH and (
+            result.value is not None
+            and result.historical_max is not None
+            and result.value >= result.historical_max
+            and (
+                alert.last_triggered_value is None
+                or result.value > alert.last_triggered_value
+                or alert.last_triggered_at is None
+            )
+        ):
+            condition_met = True
+            message_parts.append(
+                f"🔺 {ticker.symbol} {metric_name} = {result.value:.2f} — "
+                f"NEW {result.timeframe_years:.1f}-YEAR HIGH "
+                f"(prev high: {result.historical_max:.2f})"
+            )
 
         if not condition_met:
             return None
@@ -201,7 +205,7 @@ class AlertEngine:
         # Create history record
         history = AlertHistory(
             alert_id=alert.id,
-            triggered_at=datetime.now(timezone.utc),
+            triggered_at=datetime.now(UTC),
             metric_value=result.value,
             threshold_value=alert.threshold_value,
             historical_min=result.historical_min,
@@ -215,7 +219,7 @@ class AlertEngine:
         self.session.add(history)
 
         # Update alert state
-        alert.last_triggered_at = datetime.now(timezone.utc)
+        alert.last_triggered_at = datetime.now(UTC)
         alert.last_triggered_value = result.value
         alert.trigger_count = (alert.trigger_count or 0) + 1
 
@@ -232,19 +236,26 @@ class AlertEngine:
             return True
 
         cooldown_secs = COOLDOWN_SECONDS.get(alert.cooldown, 86400)
-        elapsed = (datetime.now(timezone.utc) - alert.last_triggered_at).total_seconds()
+        elapsed = (datetime.now(UTC) - alert.last_triggered_at).total_seconds()
 
         if elapsed >= cooldown_secs:
             return True
 
         # Exception: Historical extremes bypass cooldown on NEW extremes
         if alert.condition in (ConditionType.HISTORICAL_LOW, ConditionType.HISTORICAL_HIGH):
-            if result.value is not None and alert.last_triggered_value is not None:
-                if alert.condition == ConditionType.HISTORICAL_LOW:
-                    if result.value < alert.last_triggered_value:
-                        return True  # New low bypasses cooldown
-                elif alert.condition == ConditionType.HISTORICAL_HIGH:
-                    if result.value > alert.last_triggered_value:
-                        return True  # New high bypasses cooldown
+            if (
+                result.value is not None
+                and alert.last_triggered_value is not None
+                and alert.condition == ConditionType.HISTORICAL_LOW
+                and result.value < alert.last_triggered_value
+            ):
+                return True  # New low bypasses cooldown
+            if (
+                result.value is not None
+                and alert.last_triggered_value is not None
+                and alert.condition == ConditionType.HISTORICAL_HIGH
+                and result.value > alert.last_triggered_value
+            ):
+                return True  # New high bypasses cooldown
 
         return False

@@ -52,9 +52,10 @@ class EmailDispatcher(NotificationDispatcher):
                 logger.info("Email notification sent for alert %d", history.alert_id)
                 return True
             except Exception as e:
-                backoff = 5 * (3 ** attempt)
+                backoff = 5 * (3**attempt)
                 logger.error("Email send failed (attempt %d): %s", attempt + 1, e)
                 import time
+
                 time.sleep(backoff)
 
         return False
@@ -74,7 +75,7 @@ class EmailDispatcher(NotificationDispatcher):
         ]
         if history.historical_min is not None:
             body_parts.append(
-                f"Historical range: {history.historical_min:.2f} – {history.historical_max:.2f}"
+                f"Historical range: {history.historical_min:.2f} - {history.historical_max:.2f}"
             )
         if history.timeframe_years:
             body_parts.append(f"Timeframe: {history.timeframe_years:.1f} years")

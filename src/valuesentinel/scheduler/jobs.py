@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
@@ -19,7 +19,7 @@ _scheduler: BackgroundScheduler | None = None
 
 def _is_earnings_season() -> bool:
     """Check if the current date falls within a US earnings season window."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     month, day = now.month, now.day
     windows = [
         (1, 15, 2, 28),

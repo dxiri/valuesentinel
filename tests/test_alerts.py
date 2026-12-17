@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from unittest.mock import patch, MagicMock
+from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
 
 from valuesentinel.alerts.engine import AlertEngine
-from valuesentinel.calculator.valuation import MetricResult
 from valuesentinel.models import (
     Alert,
-    AlertHistory,
     AlertPriority,
     AlertStatus,
     ConditionType,
     CooldownPeriod,
-    DeliveryStatus,
     MetricType,
     TickerDataStatus,
 )
@@ -37,7 +34,9 @@ class TestAlertConditions:
         assert len(triggered) == 1
         assert triggered[0].metric_value == pytest.approx(150.0 / 6.42, abs=0.1)
 
-    def test_absolute_below_no_trigger(self, session, sample_ticker, aapl_fundamentals, sample_alert):
+    def test_absolute_below_no_trigger(
+        self, session, sample_ticker, aapl_fundamentals, sample_alert
+    ):
         """P/E < 25 should NOT trigger when P/E is 30 (price=$192.6+)."""
         engine = AlertEngine(session)
         engine.price_provider = MagicMock()
@@ -125,7 +124,7 @@ class TestAlertConditions:
             cooldown=CooldownPeriod.TWENTY_FOUR_HOURS,
             status=AlertStatus.ACTIVE,
             notify_telegram=True,
-            last_triggered_at=datetime.now(timezone.utc) - timedelta(hours=1),  # within cooldown
+            last_triggered_at=datetime.now(UTC) - timedelta(hours=1),  # within cooldown
             last_triggered_value=2.0,  # triggered at P/E 2.0
         )
         session.add(alert)
@@ -139,8 +138,10 @@ class TestAlertConditions:
         triggered = engine.check_all()
         assert len(triggered) == 1
 
-    def test_historical_low_no_retrigger_if_not_new_low(self, session, sample_ticker, aapl_fundamentals):
-        """Historical low: does NOT re-trigger if value is above last triggered value (within cooldown)."""
+    def test_historical_low_no_retrigger_if_not_new_low(
+        self, session, sample_ticker, aapl_fundamentals
+    ):
+        """Historical low does not re-trigger above the last value within cooldown."""
         alert = Alert(
             ticker_id=sample_ticker.id,
             metric=MetricType.PE_TRAILING,
@@ -149,7 +150,7 @@ class TestAlertConditions:
             cooldown=CooldownPeriod.TWENTY_FOUR_HOURS,
             status=AlertStatus.ACTIVE,
             notify_telegram=True,
-            last_triggered_at=datetime.now(timezone.utc) - timedelta(hours=1),
+            last_triggered_at=datetime.now(UTC) - timedelta(hours=1),
             last_triggered_value=1.0,  # already triggered at lower value
         )
         session.add(alert)
@@ -167,9 +168,11 @@ class TestAlertConditions:
 class TestCooldown:
     """Test cooldown/debounce logic."""
 
-    def test_cooldown_blocks_retrigger(self, session, sample_ticker, aapl_fundamentals, sample_alert):
+    def test_cooldown_blocks_retrigger(
+        self, session, sample_ticker, aapl_fundamentals, sample_alert
+    ):
         """Same alert shouldn't trigger twice within cooldown period."""
-        sample_alert.last_triggered_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        sample_alert.last_triggered_at = datetime.now(UTC) - timedelta(hours=1)
         sample_alert.last_triggered_value = 23.0
         session.flush()
 
@@ -180,9 +183,11 @@ class TestCooldown:
         triggered = engine.check_all()
         assert len(triggered) == 0  # blocked by 24h cooldown
 
-    def test_cooldown_allows_after_expiry(self, session, sample_ticker, aapl_fundamentals, sample_alert):
+    def test_cooldown_allows_after_expiry(
+        self, session, sample_ticker, aapl_fundamentals, sample_alert
+    ):
         """Alert should trigger again after cooldown expires."""
-        sample_alert.last_triggered_at = datetime.now(timezone.utc) - timedelta(hours=25)
+        sample_alert.last_triggered_at = datetime.now(UTC) - timedelta(hours=25)
         sample_alert.last_triggered_value = 23.0
         session.flush()
 
@@ -197,7 +202,9 @@ class TestCooldown:
 class TestAlertStates:
     """Test alert state transitions."""
 
-    def test_paused_alert_not_checked(self, session, sample_ticker, aapl_fundamentals, sample_alert):
+    def test_paused_alert_not_checked(
+        self, session, sample_ticker, aapl_fundamentals, sample_alert
+    ):
         """Paused alerts should not be evaluated."""
         sample_alert.status = AlertStatus.PAUSED
         session.flush()
@@ -209,7 +216,9 @@ class TestAlertStates:
         triggered = engine.check_all()
         assert len(triggered) == 0
 
-    def test_stopped_alert_not_checked(self, session, sample_ticker, aapl_fundamentals, sample_alert):
+    def test_stopped_alert_not_checked(
+        self, session, sample_ticker, aapl_fundamentals, sample_alert
+    ):
         """Stopped alerts should not be evaluated."""
         sample_alert.status = AlertStatus.STOPPED
         session.flush()
@@ -221,7 +230,9 @@ class TestAlertStates:
         triggered = engine.check_all()
         assert len(triggered) == 0
 
-    def test_absolute_alert_transitions_to_triggered(self, session, sample_ticker, aapl_fundamentals, sample_alert):
+    def test_absolute_alert_transitions_to_triggered(
+        self, session, sample_ticker, aapl_fundamentals, sample_alert
+    ):
         """Absolute threshold alert should change status to TRIGGERED after firing."""
         engine = AlertEngine(session)
         engine.price_provider = MagicMock()
@@ -255,7 +266,9 @@ class TestAlertStates:
         session.refresh(alert)
         assert alert.status == AlertStatus.ACTIVE  # stays active for re-triggering
 
-    def test_unavailable_ticker_skipped(self, session, sample_ticker, aapl_fundamentals, sample_alert):
+    def test_unavailable_ticker_skipped(
+        self, session, sample_ticker, aapl_fundamentals, sample_alert
+    ):
         """Tickers with UNAVAILABLE data status should be skipped."""
         sample_ticker.data_status = TickerDataStatus.UNAVAILABLE
         session.flush()

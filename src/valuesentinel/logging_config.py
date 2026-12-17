@@ -5,8 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import logging.handlers
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +15,11 @@ from valuesentinel.config import get_config
 class JSONFormatter(logging.Formatter):
     """Emit log records as single-line JSON."""
 
-    SENSITIVE_KEYS = {"token", "password", "secret", "webhook", "api_key", "bot_token"}
+    SENSITIVE_KEYS = frozenset({"token", "password", "secret", "webhook", "api_key", "bot_token"})
 
     def format(self, record: logging.LogRecord) -> str:
         log_data: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),

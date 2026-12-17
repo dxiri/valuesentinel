@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import pytest
-
 from valuesentinel.models import (
     COOLDOWN_SECONDS,
-    CooldownPeriod,
     METRIC_DISPLAY_NAMES,
-    MetricType,
-    ConditionType,
-    AlertStatus,
     AlertPriority,
+    AlertStatus,
+    ConditionType,
+    CooldownPeriod,
+    MetricType,
 )
 
 

@@ -15,12 +15,10 @@ class PriceProvider(ABC):
     """Abstract interface for fetching live/delayed prices."""
 
     @abstractmethod
-    def get_price(self, symbol: str) -> float | None:
-        ...
+    def get_price(self, symbol: str) -> float | None: ...
 
     @abstractmethod
-    def is_realtime(self) -> bool:
-        ...
+    def is_realtime(self) -> bool: ...
 
 
 class YFinancePriceProvider(PriceProvider):

@@ -6,12 +6,10 @@ Implements all formulas from PRD §9.3 using cached fundamentals + live price.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from valuesentinel.data.yfinance_connector import fetch_ticker_info
 from valuesentinel.logging_config import get_logger
 from valuesentinel.models import FundamentalData, MetricType, Ticker
 
@@ -51,9 +49,7 @@ class ValuationCalculator:
     def __init__(self, session: Session):
         self.session = session
 
-    def compute_all(
-        self, ticker: Ticker, live_price: float
-    ) -> TickerSnapshot:
+    def compute_all(self, ticker: Ticker, live_price: float) -> TickerSnapshot:
         """Compute all applicable metrics for a ticker given a live price."""
         currency = ticker.currency or "USD"
         latest = self._get_latest_fundamental(ticker.id)
@@ -93,7 +89,12 @@ class ValuationCalculator:
             )
         else:
             metrics[MetricType.PE_FORWARD] = MetricResult(
-                MetricType.PE_FORWARD, None, currency, timeframe, None, None,
+                MetricType.PE_FORWARD,
+                None,
+                currency,
+                timeframe,
+                None,
+                None,
                 note="N/A — No analyst estimates available",
             )
 
@@ -105,7 +106,12 @@ class ValuationCalculator:
             val = ev / latest.ebitda
             h_min, h_max = self._historical_range(ticker.id, MetricType.EV_EBITDA, live_price)
             metrics[MetricType.EV_EBITDA] = MetricResult(
-                MetricType.EV_EBITDA, val, currency, timeframe, h_min, h_max,
+                MetricType.EV_EBITDA,
+                val,
+                currency,
+                timeframe,
+                h_min,
+                h_max,
                 ev_simplified=ev_simplified,
             )
 
@@ -114,7 +120,12 @@ class ValuationCalculator:
             val = ev / latest.ebit
             h_min, h_max = self._historical_range(ticker.id, MetricType.EV_EBIT, live_price)
             metrics[MetricType.EV_EBIT] = MetricResult(
-                MetricType.EV_EBIT, val, currency, timeframe, h_min, h_max,
+                MetricType.EV_EBIT,
+                val,
+                currency,
+                timeframe,
+                h_min,
+                h_max,
                 ev_simplified=ev_simplified,
             )
 
@@ -241,7 +252,7 @@ class ValuationCalculator:
 
         Uses cached fundamentals across all periods to derive historical metric values.
         """
-        cutoff = datetime.now(timezone.utc) - timedelta(days=max_years * 365.25)
+        cutoff = datetime.now(UTC) - timedelta(days=max_years * 365.25)
 
         fundamentals = (
             self.session.query(FundamentalData)
@@ -282,7 +293,13 @@ class ValuationCalculator:
         elif metric in (MetricType.EV_EBITDA, MetricType.EV_EBIT):
             if shares > 0:
                 mc = price * shares
-                ev = mc + (fd.total_debt or 0) + (fd.preferred_equity or 0) + (fd.minority_interest or 0) - (fd.cash_and_equivalents or 0)
+                ev = (
+                    mc
+                    + (fd.total_debt or 0)
+                    + (fd.preferred_equity or 0)
+                    + (fd.minority_interest or 0)
+                    - (fd.cash_and_equivalents or 0)
+                )
                 divisor = fd.ebitda if metric == MetricType.EV_EBITDA else fd.ebit
                 if divisor and divisor != 0:
                     return ev / divisor
@@ -298,8 +315,7 @@ class ValuationCalculator:
         elif metric == MetricType.P_FFO:
             if fd.ffo and fd.ffo != 0 and shares > 0:
                 return price / (fd.ffo / shares)
-        elif metric == MetricType.P_AFFO:
-            if fd.affo and fd.affo != 0 and shares > 0:
-                return price / (fd.affo / shares)
+        elif metric == MetricType.P_AFFO and fd.affo and fd.affo != 0 and shares > 0:
+            return price / (fd.affo / shares)
 
         return None
