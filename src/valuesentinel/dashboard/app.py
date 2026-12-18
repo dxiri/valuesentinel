@@ -15,6 +15,7 @@ import contextlib
 import pandas as pd
 import streamlit as st
 
+from valuesentinel import __version__
 from valuesentinel.calculator.valuation import ValuationCalculator
 from valuesentinel.config import get_config
 from valuesentinel.data.price_provider import PriceProviderFactory
@@ -35,7 +36,6 @@ from valuesentinel.models import (
     TickerDataStatus,
 )
 from valuesentinel.scheduler.jobs import run_check_cycle
-from valuesentinel import __version__
 
 # ── Page config ──
 
