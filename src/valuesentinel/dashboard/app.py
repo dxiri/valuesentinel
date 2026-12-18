@@ -35,6 +35,7 @@ from valuesentinel.models import (
     TickerDataStatus,
 )
 from valuesentinel.scheduler.jobs import run_check_cycle
+from valuesentinel import __version__
 
 # ── Page config ──
 
@@ -718,3 +719,10 @@ elif page == "Settings":
             "status": "healthy",
         }
     )
+
+# ── Version footer (visible on every page) ──
+# Smoke-test marker for the push → CI → deploy pipeline: the version shown
+# here is baked into the container at build time, so a version change in
+# the dashboard proves the code made it all the way to the VM.
+st.markdown("---")
+st.caption(f"ValueSentinel v{__version__}")

@@ -1,0 +1,48 @@
+# Continuous Deployment — run deploy.sh on the production VM over SSH.
+#
+# Triggers ONLY after the CI job in ci.yml has passed (needs: check), and
+# only for pushes to main (not PRs — a pull request must never be able to
+# deploy to the VM, which matters especially because this repo is PUBLIC:
+# anyone can open a PR, and a PR-triggered deploy would hand them the keys).
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   VM_HOST   - hostname or IP of the VM (e.g. 203.0.113.10)
+#   VM_USER   - SSH user to log in as (e.g. deploy)
+#   VM_SSH_KEY - FULL PRIVATE KEY of a keypair authorized for that user
+#               (the public half goes into ~/.ssh/authorized_keys on the VM)
+#
+# The deploy key should be a DEDICATED keypair for this purpose only —
+# not your personal key — restricted on the VM to just this repo's directory.
+# Simplest restriction: give VM_USER no sudo and a shell whose only real
+# use is `git pull && ./deploy.sh` in one project.
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  deploy:
+    # Only deploy when the triggering CI run concluded successfully.
+    # workflow_run fires for every matching CI completion; this guard
+    # plus the branch filter above makes push-to-main-after-green-CI
+    # the only path to the VM.
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          # Fail loudly instead of hanging if the VM is unreachable.
+          command_timeout: 20m
+          script: |
+            cd ~/valuesentinel
+            git pull
+            ./deploy.sh
