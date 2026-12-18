@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any
 
 from valuesentinel.config import get_config
 from valuesentinel.data.yfinance_connector import fetch_live_price as yf_fetch_price
@@ -36,11 +37,11 @@ class IBKRPriceProvider(PriceProvider):
 
     def __init__(self) -> None:
         self._connected = False
-        self._ib = None
+        self._ib: Any | None = None
 
     def connect(self) -> bool:
         try:
-            from ib_async import IB  # type: ignore[import-untyped]
+            from ib_async import IB  # type: ignore[import-not-found]
 
             cfg = get_config().ibkr
             self._ib = IB()
@@ -62,7 +63,7 @@ class IBKRPriceProvider(PriceProvider):
         if not self._connected or self._ib is None:
             return None
         try:
-            from ib_async import Stock  # type: ignore[import-untyped]
+            from ib_async import Stock
 
             # Parse symbol — if it has a suffix like .L, try to map exchange
             base_symbol, exchange = _parse_ibkr_symbol(symbol)

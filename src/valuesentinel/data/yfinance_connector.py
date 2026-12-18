@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
-import yfinance as yf
+import yfinance as yf  # type: ignore[import-untyped]
 from sqlalchemy.orm import Session
 
 from valuesentinel.logging_config import get_logger
@@ -160,7 +160,7 @@ def _extract_periods(
     info: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """Extract period-by-period fundamental data from financial statement DataFrames."""
-    periods = []
+    periods: list[dict[str, Any]] = []
     if income is None or income.empty:
         return periods
 
@@ -396,7 +396,7 @@ def get_historical_prices(symbol: str, years: int = 10) -> pd.DataFrame:
     try:
         tk = yf.Ticker(symbol)
         period = f"{years}y"
-        hist = tk.history(period=period, auto_adjust=True)
+        hist: pd.DataFrame = tk.history(period=period, auto_adjust=True)
         if hist.empty:
             # Fallback: try 5y, then max
             for fallback in ["5y", "max"]:

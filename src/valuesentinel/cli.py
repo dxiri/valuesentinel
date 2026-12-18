@@ -76,7 +76,7 @@ def main() -> None:
         run_check_cycle()
 
         # Handle graceful shutdown
-        def _shutdown(signum, frame):
+        def _shutdown(signum: int, frame: object) -> None:
             logger.info("Shutting down...")
             stop_scheduler()
             sys.exit(0)

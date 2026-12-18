@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import cast
 
 # Ensure src is on path when running via `streamlit run`
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -176,33 +177,33 @@ if page == "Dashboard":
 
             with get_db() as session:
                 if col2.button("⏸ Pause"):
-                    alert = session.get(Alert, int(alert_id))
-                    if alert:
-                        alert.status = AlertStatus.PAUSED
+                    pause_alert = session.get(Alert, int(alert_id))
+                    if pause_alert:
+                        pause_alert.status = AlertStatus.PAUSED
                         session.commit()
                         st.success(f"Alert {alert_id} paused")
                         st.rerun()
 
                 if col3.button("▶ Resume"):
-                    alert = session.get(Alert, int(alert_id))
-                    if alert:
-                        alert.status = AlertStatus.ACTIVE
+                    resume_alert = session.get(Alert, int(alert_id))
+                    if resume_alert:
+                        resume_alert.status = AlertStatus.ACTIVE
                         session.commit()
                         st.success(f"Alert {alert_id} resumed")
                         st.rerun()
 
                 if col4.button("⏹ Stop"):
-                    alert = session.get(Alert, int(alert_id))
-                    if alert:
-                        alert.status = AlertStatus.STOPPED
+                    stop_alert = session.get(Alert, int(alert_id))
+                    if stop_alert:
+                        stop_alert.status = AlertStatus.STOPPED
                         session.commit()
                         st.success(f"Alert {alert_id} stopped")
                         st.rerun()
 
                 if col5.button("🗑 Remove"):
-                    alert = session.get(Alert, int(alert_id))
-                    if alert:
-                        session.delete(alert)
+                    remove_alert = session.get(Alert, int(alert_id))
+                    if remove_alert:
+                        session.delete(remove_alert)
                         session.commit()
                         st.success(f"Alert {alert_id} removed")
                         st.rerun()
@@ -231,19 +232,22 @@ if page == "Dashboard":
                     ecol1, ecol2 = st.columns(2)
 
                     with ecol1:
-                        new_condition = st.selectbox(
-                            "Condition",
-                            options=list(ConditionType),
-                            index=list(ConditionType).index(edit_alert.condition),
-                            format_func=lambda c: {
-                                ConditionType.ABSOLUTE_BELOW: "Value < X",
-                                ConditionType.ABSOLUTE_ABOVE: "Value > X",
-                                ConditionType.PERCENTAGE_DROP: "Drop by X%",
-                                ConditionType.PERCENTAGE_RISE: "Rise by X%",
-                                ConditionType.HISTORICAL_LOW: "Historical Low (Rolling)",
-                                ConditionType.HISTORICAL_HIGH: "Historical High (Rolling)",
-                            }.get(c, c.value),
-                            key="edit_condition",
+                        new_condition = cast(
+                            ConditionType,
+                            st.selectbox(
+                                "Condition",
+                                options=list(ConditionType),
+                                index=list(ConditionType).index(edit_alert.condition),
+                                format_func=lambda c: {
+                                    ConditionType.ABSOLUTE_BELOW: "Value < X",
+                                    ConditionType.ABSOLUTE_ABOVE: "Value > X",
+                                    ConditionType.PERCENTAGE_DROP: "Drop by X%",
+                                    ConditionType.PERCENTAGE_RISE: "Rise by X%",
+                                    ConditionType.HISTORICAL_LOW: "Historical Low (Rolling)",
+                                    ConditionType.HISTORICAL_HIGH: "Historical High (Rolling)",
+                                }.get(c, c.value),
+                                key="edit_condition",
+                            ),
                         )
 
                         needs_threshold = new_condition in (
@@ -252,6 +256,7 @@ if page == "Dashboard":
                             ConditionType.PERCENTAGE_DROP,
                             ConditionType.PERCENTAGE_RISE,
                         )
+                        new_threshold: float | None
                         if needs_threshold:
                             th_label = (
                                 "%"
@@ -269,24 +274,30 @@ if page == "Dashboard":
                             new_threshold = None
 
                     with ecol2:
-                        new_priority = st.selectbox(
-                            "Priority",
-                            options=list(AlertPriority),
-                            index=list(AlertPriority).index(edit_alert.priority),
-                            format_func=lambda p: {
-                                AlertPriority.CRITICAL: "🔴 Critical",
-                                AlertPriority.NORMAL: "🟡 Normal",
-                                AlertPriority.INFORMATIONAL: "🔵 Informational",
-                            }.get(p, p.value),
-                            key="edit_priority",
+                        new_priority = cast(
+                            AlertPriority,
+                            st.selectbox(
+                                "Priority",
+                                options=list(AlertPriority),
+                                index=list(AlertPriority).index(edit_alert.priority),
+                                format_func=lambda p: {
+                                    AlertPriority.CRITICAL: "🔴 Critical",
+                                    AlertPriority.NORMAL: "🟡 Normal",
+                                    AlertPriority.INFORMATIONAL: "🔵 Informational",
+                                }.get(p, p.value),
+                                key="edit_priority",
+                            ),
                         )
 
-                        new_cooldown = st.selectbox(
-                            "Cooldown",
-                            options=list(CooldownPeriod),
-                            index=list(CooldownPeriod).index(edit_alert.cooldown),
-                            format_func=lambda c: c.value,
-                            key="edit_cooldown",
+                        new_cooldown = cast(
+                            CooldownPeriod,
+                            st.selectbox(
+                                "Cooldown",
+                                options=list(CooldownPeriod),
+                                index=list(CooldownPeriod).index(edit_alert.cooldown),
+                                format_func=lambda c: c.value,
+                                key="edit_cooldown",
+                            ),
                         )
 
                         st.markdown("**Notification Channels**")
@@ -474,10 +485,10 @@ elif page == "Alert History":
         else:
             rows = []
             for h in histories:
-                alert = session.get(Alert, h.alert_id)
+                history_alert = session.get(Alert, h.alert_id)
                 ticker_symbol = "?"
-                if alert:
-                    ticker = session.get(Ticker, alert.ticker_id)
+                if history_alert:
+                    ticker = session.get(Ticker, history_alert.ticker_id)
                     ticker_symbol = ticker.symbol if ticker else "?"
 
                 rows.append(

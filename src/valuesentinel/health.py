@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
+from typing import Any
 
 from valuesentinel.database import get_db
 from valuesentinel.logging_config import get_logger
@@ -15,7 +16,7 @@ logger = get_logger("health")
 
 
 class HealthHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
+    def do_GET(self) -> None:
         if self.path == "/health":
             status = self._get_health()
             self.send_response(200)
@@ -26,7 +27,7 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
 
-    def _get_health(self) -> dict:
+    def _get_health(self) -> dict[str, Any]:
         try:
             with get_db() as session:
                 ticker_count = session.query(Ticker).count()
@@ -58,7 +59,7 @@ class HealthHandler(BaseHTTPRequestHandler):
                 "timestamp": datetime.now(UTC).isoformat(),
             }
 
-    def log_message(self, format, *args):
+    def log_message(self, format: str, *args: object) -> None:
         # Suppress default HTTP request logging
         pass
 

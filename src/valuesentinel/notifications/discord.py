@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 
 from valuesentinel.config import get_config
@@ -60,7 +62,7 @@ class DiscordDispatcher(NotificationDispatcher):
 
         return False
 
-    def _build_payload(self, history: AlertHistory) -> dict:
+    def _build_payload(self, history: AlertHistory) -> dict[str, Any]:
         description = history.message
         if history.historical_min is not None:
             description += (

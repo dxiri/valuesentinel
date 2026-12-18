@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     Boolean,
-    Column,
     DateTime,
     Enum,
     Float,
@@ -17,7 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -118,23 +117,31 @@ class Ticker(Base):
 
     __tablename__ = "tickers"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    symbol = Column(String(30), unique=True, nullable=False, index=True)
-    name = Column(String(200), nullable=True)
-    exchange = Column(String(50), nullable=True)
-    currency = Column(String(10), nullable=True)
-    sector = Column(String(100), nullable=True)
-    is_reit = Column(Boolean, default=False)
-    data_status = Column(Enum(TickerDataStatus), default=TickerDataStatus.OK, nullable=False)
-    last_fundamental_refresh = Column(DateTime(timezone=True), nullable=True)
-    history_years_available = Column(Float, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=_utcnow)
-    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    symbol: Mapped[str] = mapped_column(String(30), unique=True, nullable=False, index=True)
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    exchange: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    sector: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    is_reit: Mapped[bool] = mapped_column(Boolean, default=False)
+    data_status: Mapped[TickerDataStatus] = mapped_column(
+        Enum(TickerDataStatus), default=TickerDataStatus.OK, nullable=False
+    )
+    last_fundamental_refresh: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    history_years_available: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
 
-    fundamentals = relationship(
+    fundamentals: Mapped[list[FundamentalData]] = relationship(
         "FundamentalData", back_populates="ticker", cascade="all, delete-orphan"
     )
-    alerts = relationship("Alert", back_populates="ticker", cascade="all, delete-orphan")
+    alerts: Mapped[list[Alert]] = relationship(
+        "Alert", back_populates="ticker", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<Ticker {self.symbol}>"
@@ -145,43 +152,45 @@ class FundamentalData(Base):
 
     __tablename__ = "fundamental_data"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    ticker_id = Column(Integer, ForeignKey("tickers.id", ondelete="CASCADE"), nullable=False)
-    period_end = Column(DateTime(timezone=True), nullable=False)
-    period_type = Column(String(20), nullable=True)  # quarterly, annual, ttm
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ticker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tickers.id", ondelete="CASCADE"), nullable=False
+    )
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     # Income Statement
-    revenue = Column(Float, nullable=True)
-    net_income = Column(Float, nullable=True)
-    ebitda = Column(Float, nullable=True)
-    ebit = Column(Float, nullable=True)
+    revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
+    net_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ebitda: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ebit: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # Per-share
-    eps_trailing = Column(Float, nullable=True)
-    eps_forward = Column(Float, nullable=True)
-    book_value_per_share = Column(Float, nullable=True)
-    revenue_per_share = Column(Float, nullable=True)
+    eps_trailing: Mapped[float | None] = mapped_column(Float, nullable=True)
+    eps_forward: Mapped[float | None] = mapped_column(Float, nullable=True)
+    book_value_per_share: Mapped[float | None] = mapped_column(Float, nullable=True)
+    revenue_per_share: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # Balance Sheet
-    total_debt = Column(Float, nullable=True)
-    cash_and_equivalents = Column(Float, nullable=True)
-    preferred_equity = Column(Float, nullable=True)
-    minority_interest = Column(Float, nullable=True)
-    shares_outstanding = Column(Float, nullable=True)
+    total_debt: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cash_and_equivalents: Mapped[float | None] = mapped_column(Float, nullable=True)
+    preferred_equity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    minority_interest: Mapped[float | None] = mapped_column(Float, nullable=True)
+    shares_outstanding: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # Cash Flow
-    free_cash_flow = Column(Float, nullable=True)
+    free_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # REIT Specifics
-    ffo = Column(Float, nullable=True)
-    affo = Column(Float, nullable=True)
-    depreciation_amortization = Column(Float, nullable=True)
-    gains_on_asset_sales = Column(Float, nullable=True)
-    recurring_capex = Column(Float, nullable=True)
+    ffo: Mapped[float | None] = mapped_column(Float, nullable=True)
+    affo: Mapped[float | None] = mapped_column(Float, nullable=True)
+    depreciation_amortization: Mapped[float | None] = mapped_column(Float, nullable=True)
+    gains_on_asset_sales: Mapped[float | None] = mapped_column(Float, nullable=True)
+    recurring_capex: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    fetched_at = Column(DateTime(timezone=True), default=_utcnow)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
-    ticker = relationship("Ticker", back_populates="fundamentals")
+    ticker: Mapped[Ticker] = relationship("Ticker", back_populates="fundamentals")
 
     __table_args__ = (
         UniqueConstraint("ticker_id", "period_end", "period_type", name="uq_fundamental_period"),
@@ -196,34 +205,46 @@ class Alert(Base):
 
     __tablename__ = "alerts"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    ticker_id = Column(Integer, ForeignKey("tickers.id", ondelete="CASCADE"), nullable=False)
-    metric = Column(Enum(MetricType), nullable=False)
-    condition = Column(Enum(ConditionType), nullable=False)
-    threshold_value = Column(Float, nullable=True)  # for absolute / percentage
-    baseline_value = Column(Float, nullable=True)  # value at alert creation (for % change)
-    priority = Column(Enum(AlertPriority), default=AlertPriority.NORMAL, nullable=False)
-    cooldown = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ticker_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tickers.id", ondelete="CASCADE"), nullable=False
+    )
+    metric: Mapped[MetricType] = mapped_column(Enum(MetricType), nullable=False)
+    condition: Mapped[ConditionType] = mapped_column(Enum(ConditionType), nullable=False)
+    threshold_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    baseline_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    priority: Mapped[AlertPriority] = mapped_column(
+        Enum(AlertPriority), default=AlertPriority.NORMAL, nullable=False
+    )
+    cooldown: Mapped[CooldownPeriod] = mapped_column(
         Enum(CooldownPeriod), default=CooldownPeriod.TWENTY_FOUR_HOURS, nullable=False
     )
-    status = Column(Enum(AlertStatus), default=AlertStatus.ACTIVE, nullable=False)
+    status: Mapped[AlertStatus] = mapped_column(
+        Enum(AlertStatus), default=AlertStatus.ACTIVE, nullable=False
+    )
 
     # Notification channels
-    notify_email = Column(Boolean, default=False)
-    notify_telegram = Column(Boolean, default=True)
-    notify_discord = Column(Boolean, default=False)
-    notify_pushover = Column(Boolean, default=False)
+    notify_email: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_telegram: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_discord: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_pushover: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Tracking
-    last_triggered_at = Column(DateTime(timezone=True), nullable=True)
-    last_triggered_value = Column(Float, nullable=True)
-    trigger_count = Column(Integer, default=0)
+    last_triggered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_triggered_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    trigger_count: Mapped[int] = mapped_column(Integer, default=0)
 
-    created_at = Column(DateTime(timezone=True), default=_utcnow)
-    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
 
-    ticker = relationship("Ticker", back_populates="alerts")
-    history = relationship("AlertHistory", back_populates="alert", cascade="all, delete-orphan")
+    ticker: Mapped[Ticker] = relationship("Ticker", back_populates="alerts")
+    history: Mapped[list[AlertHistory]] = relationship(
+        "AlertHistory", back_populates="alert", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return (
@@ -237,20 +258,26 @@ class AlertHistory(Base):
 
     __tablename__ = "alert_history"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    alert_id = Column(Integer, ForeignKey("alerts.id", ondelete="CASCADE"), nullable=False)
-    triggered_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
-    metric_value = Column(Float, nullable=False)
-    threshold_value = Column(Float, nullable=True)
-    historical_min = Column(Float, nullable=True)
-    historical_max = Column(Float, nullable=True)
-    timeframe_years = Column(Float, nullable=True)
-    message = Column(Text, nullable=False)
-    delivery_status = Column(Enum(DeliveryStatus), default=DeliveryStatus.PENDING, nullable=False)
-    delivery_channels = Column(String(100), nullable=True)  # comma-separated
-    ev_simplified = Column(Boolean, default=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    alert_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("alerts.id", ondelete="CASCADE"), nullable=False
+    )
+    triggered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    metric_value: Mapped[float] = mapped_column(Float, nullable=False)
+    threshold_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    historical_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    historical_max: Mapped[float | None] = mapped_column(Float, nullable=True)
+    timeframe_years: Mapped[float | None] = mapped_column(Float, nullable=True)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    delivery_status: Mapped[DeliveryStatus] = mapped_column(
+        Enum(DeliveryStatus), default=DeliveryStatus.PENDING, nullable=False
+    )
+    delivery_channels: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    ev_simplified: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    alert = relationship("Alert", back_populates="history")
+    alert: Mapped[Alert] = relationship("Alert", back_populates="history")
 
     def __repr__(self) -> str:
         return f"<AlertHistory alert_id={self.alert_id} at {self.triggered_at}>"

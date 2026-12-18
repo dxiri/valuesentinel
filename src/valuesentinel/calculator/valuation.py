@@ -81,7 +81,7 @@ class ValuationCalculator:
 
         # ── P/E Forward ──
         forward_eps = info.get("forward_eps") or latest.eps_forward
-        if forward_eps and forward_eps != 0:
+        if isinstance(forward_eps, (int, float)) and forward_eps != 0:
             val = live_price / forward_eps
             h_min, h_max = self._historical_range(ticker.id, MetricType.PE_FORWARD, live_price)
             metrics[MetricType.PE_FORWARD] = MetricResult(
@@ -205,7 +205,7 @@ class ValuationCalculator:
                 return fd
         return None
 
-    def _get_info_fields(self, ticker: Ticker) -> dict:
+    def _get_info_fields(self, ticker: Ticker) -> dict[str, str | float | None]:
         """Get supplementary info fields from the latest TTM or yfinance."""
         ttm = (
             self.session.query(FundamentalData)
